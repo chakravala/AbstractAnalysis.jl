@@ -149,7 +149,8 @@ end
 
 iscyclic(G::Semimagma{T,X,Y} where T) where {X,Y} = G == group(G[1],X,Y) || G == group(G[2],X,Y)
 
-function magma(p,F::Function=*,G::Function=groupinverse(F))
+magma(p,F::Function=*,G::Function=groupinverse(F)) = _magma(p,F,G)
+function _magma(p,F::Function=*,G::Function=groupinverse(F))
     out = Semimagma([p],F,G)
     p ∉ out && push!(out.v,p)
     pn = F(p,p)
@@ -236,44 +237,20 @@ function isabelian(G::Semimagma)
     return true
 end
 
-#center(G::Semimagma) = centralizer(G,G)
-function center(G::Semimagma{T,X,Y} where T) where {X,Y}
-    out = copy(G.v)
-    i = 1
-    while i ≤ length(out)
-        g = out[i]
-        j = 1
-        while j ≤ length(out)
-            h = out[j]
-            if gequal(X(g,h), X(h,g))
-                j += 1
-            else
-                deleteat!(out,j)
-                j < i && (i -= 1)
-            end
-        end
-        i += 1
-    end
-    return Semimagma(out,X,Y)
-end
-
+center(G::Semimagma) = centralizer(G,G)
 function centralizer(H::Semimagma{T,X,Y} where T,G::(Semimagma{S,X,Y} where S)=defaultgroup(H)) where {X,Y}
     out = copy(G.v)
     i = 1
     while i ≤ length(out)
         g = out[i]
-        commute = true
         for h ∈ H.v
             if !gequal(X(g,h), X(h,g))
-                commute = false
+                deleteat!(out,i)
+                i -= 1
                 break
             end
         end
-        if commute
-            i += 1
-        else
-            deleteat!(out,i)
-        end
+        i += 1
     end
     return Semimagma(out,X,Y)
 end

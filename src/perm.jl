@@ -48,6 +48,8 @@ Permutation{N}(I::LinearAlgebra.UniformScaling{Bool}) where N = Permutation(coun
 Base.one(a::Permutation{N}) where N = Permutation{N}(I)
 Base.inv(a::Permutation) = Permutation(sortperm(a.v))
 Base.inv(a::Permutation{N,<:Values} where N) = Permutation(Values(sortperm(a.v)))
+magma(p::Permutation,F::Function=*,G::Function=groupinverse(F)) = magma([p],F,G)
+group(p::Permutation,F::Function=*,G::Function=groupinverse(F)) = group([p],F,G)
 commutator(g::Permutation,h::Permutation) = commutator(group(g),group(h))
 
 struct Cycle{N,T<:AbstractVector{Int}} <: AbstractPermutation{N}

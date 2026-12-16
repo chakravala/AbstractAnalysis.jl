@@ -94,7 +94,8 @@ Base.last(x::Limit{<:Pair{<:Union{Int,Pair}}}) = last(final(x))
 Base.lastindex(x::Limit) = length(x)
 Base.length(x::Limit) = x.n
 residual(x::Limit) = x.r
-(x::Limit{T,F,D} where {T,F})(u) where D = Limit(u,length(x)-1,counter(x),D)
+#(x::Limit{T,F,D} where {T,F})(u) where D = Limit(u,length(x)-1,counter(x),D)
+(x::Limit)(u) = limit(x,u)
 (::Limit{T,F,D} where {T,F})(x,y) where D = D(x,y)
 (x::Limit{<:Pair{Int,<:Union{Series,Product}}})(u) = last(x)(u)
 
@@ -202,11 +203,18 @@ function countprod(x::Limit,u)
 end
 
 function Base.sum(x::CountableVector)
-    Limit(1=>x[1],length(x)=>sum(view(x,:)),length(x),x[end],countsum(x))
+    val = x[1]
+    for i ∈ 2:length(x)
+        val += x[i]
+   end
+   Limit(1=>x[1],length(x)=>val,length(x),supnorm(x[end]),countsum(x))
 end
 function Base.prod(x::CountableVector)
-    val = prod(view(x,:))
-    Limit(1=>x[1],length(x)=>val,length(x),supnorm(val,val/x[end]),countprod(x))
+    val = x[1]
+    for i ∈ 2:length(x)
+        val *= x[i]
+    end
+    Limit(1=>x[1],length(x)=>val,length(x),supnorm(val,val/supnorm(x[end])),countprod(x))
 end
 function Base.sum(x::Limit{<:Pair{<:Union{Int,Pair}}})
     Limit(x.v0=>last(x.v0),length(x)-1,countsum(x))
@@ -257,19 +265,8 @@ function Limit(v0,n::Int,F,D=supnorm)
     return Limit(v0,xn,n+1,D(xn,x0),F,D)
 end
 
-Base.getindex(x::Limit,ϵ::AbstractFloat) = limit(x,ϵ)
-function Base.getindex(x::Limit{T,F,D} where {T,F},i::Int) where D
-    n = length(x)
-    i == n && (return x)
-    xn = i < n ? initial(x) : final(x)
-    x0 = xn
-    F = counter(x)
-    for k ∈ (i<n ? (2:i) : (n+1:i))
-        x0 = xn
-        xn = F(xn)
-    end
-    return Limit(initial(x),xn,i,D(xn,x0),F,D)
-end
+Base.getindex(x::Limit,ϵ::AbstractFloat) = last(limit(x,ϵ))
+Base.getindex(x::Limit,i::Int) = last(limit(x,i))
 
 extract1(u,k) = extract(u,k-1)
 counterextract(x) = counter(x)∘extract1
@@ -280,11 +277,11 @@ function Base.collect(x::Limit)
     resize!(SequenceArray([first(x)],counterextract(x)),length(x))
 end
 function Base.collect(x::Limit{<:Pair{<:Pair,T}}) where T
-    xn = x[1]
+    xn = limit(x,1)
     out = Vector{T}(undef,length(x))
     out[1] = last(xn)
     for k ∈ 2:length(x)
-        xn = xn[k]
+        xn = limit(xn,k)
         out[k] = last(xn)
     end
     return out
@@ -382,7 +379,7 @@ end
 
 counter(x::FixedCycle) = x.f
 Base.length(x::FixedCycle) = x.n
-Base.getindex(x::FixedCycle{F,D} where F,i::Int) where D = FixedCycle(i,x.f,D)
+Base.getindex(x::FixedCycle,i::Int) = limit(x,i)
 
 (x::FixedCycle{F,D} where F)(u,n=length(x)) where D = Limit(u,n,counter(x),D)
 
@@ -440,8 +437,19 @@ limit(x::Limit) = x
 limit(x::FixedCycle) = x
 limit(x::AbstractVector) = last(x)
 
-limit(x::Limit,n::Int) = x[n]
-limit(x::FixedCycle,n::Int) = x[n]
+function limit(x::Limit{T,F,D} where {T,F},i::Int) where D
+    n = length(x)
+    i == n && (return x)
+    xn = i < n ? initial(x) : final(x)
+    x0 = xn
+    F = counter(x)
+    for k ∈ (i<n ? (2:i) : (n+1:i))
+        x0 = xn
+        xn = F(xn)
+    end
+    return Limit(initial(x),xn,i,D(xn,x0),F,D)
+end
+limit(x::FixedCycle{F,D} where F,i::Int) where D = FixedCycle(i,x.f,D)
 limit(x::AbstractVector,n::Int) = x[n]
 limit(x::AbstractArray,n::Int=size(x)[end]) = extract(x,n)
 
@@ -530,6 +538,7 @@ function countinf(x::T,n,k) where T
     end
 end
 
+export limseq, derivative, derivative2, derivativeseq, derivativelim
 
 supseq(x::T,n) where T<:AbstractVector = CountableVector(Fix1(Fix1(countsup,x),n),length(x))
 infseq(x::T,n) where T<:AbstractVector = CountableVector(Fix1(Fix1(countinf,x),n),length(x))
@@ -540,16 +549,25 @@ limsup(x::AbstractCountable,m::Int,args...) = limit(supseq(x,m),args...)
 liminf(x::AbstractCountable,m::Int,args...) = limit(infseq(x,m),args...)
 limsup(x::AbstractVector,m::Int=5) = supseq(x,m)[end-m]
 liminf(x::AbstractVector,m::Int=5) = infseq(x,m)[end-m]
-limsup(x::AbstractVector,m::Int,n::Int) = supseq(x,m)[n]
-liminf(x::AbstractVector,m::Int,n::Int) = infseq(x,m)[n]
+#limsup(x::AbstractVector,m::Int,n::Int) = supseq(x,m)[n]
+#liminf(x::AbstractVector,m::Int,n::Int) = infseq(x,m)[n]
 
-export derivative, derivative2
+supseq(x::Number,n=100) = iszero(norm(x)) ? 1/(1+Naturals(n)) : x*(1+1/(1+Naturals(n)))
+infseq(x::Number,n=100) = iszero(norm(x)) ? (-1)/(1+Naturals(n)) : x*(1-1/(1+Naturals(n)))
+limseq(x::Number,n=100) = iszero(norm(x)) ? ((-1)^Naturals(n))/(1+Naturals(n)) : x*(1+((-1)^Naturals(n))/(1+Naturals(n)))
+
+limsup(x::Number,n=100) = limit(supseq(x,n))
+liminf(x::Number,n=100) = limit(infseq(x,n))
+limit(x::Number,n=100) = limit(limseq(x,n))
 
 #derivative(f) = Fix1(derivative,f)
 #derivative(f,x,h=cbrt(eps(typeof(x)))) = (f(x+h)-f(x-h))/2h
 
 derivative(f) = Fix1(derivative,f)
 derivative(f,x,h=eps()^(1/5)) = (-f(x+2h)+8f(x+h)-8f(x-h)+f(x-2h))/12h
+
+#derivativeseq(f,h,x) = derivative(f,x,h)
+#derivativeseq() = map(Fix1(derivative(f),x),limit(0
 
 derivative2(f) = Fix1(derivative2,f)
 derivative2(f,x,h=sqrt(sqrt(eps(typeof(x))))) = (f(x+h)-2f(x)+f(x-h))/h^2

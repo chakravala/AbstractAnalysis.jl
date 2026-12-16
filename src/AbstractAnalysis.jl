@@ -33,7 +33,7 @@ end
 include("magma.jl")
 include("perm.jl")
 
-export CountableArray, CountableVector, CountableMatrix
+export CountableArray, CountableVector, CountableMatrix, Countable
 export SequenceArray, SequenceVector, SequenceMatrix
 export FunctionArray, FunctionVector, FunctionMatrix, CountableFunction
 export Ones, Zeros, Series, Product, AbstractCountable
@@ -52,6 +52,7 @@ end
 
 const CountableVector{T,F} = CountableArray{T,1,F}
 const CountableMatrix{T,F} = CountableArray{T,2,F}
+const Countable = CountableVector
 const Ones = CountableVector{Int,typeof(one)}
 const Zeros = CountableVector{Int,typeof(zero)}
 
